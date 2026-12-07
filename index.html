@@ -261,7 +261,7 @@ body{min-height:100vh;min-height:100dvh}
         <div id="zoneList"></div>
         <p class="scan-note" id="zoneHint">Thêm vùng để đặt bước góc và thời gian dừng riêng.</p>
         <p class="scan-note" id="scanPreview" aria-live="polite"></p>
-        <div class="scan-actions"><button id="bT" title="Lưu thời gian dừng mỗi góc">Đặt thời gian dừng</button><button class="main" id="bAuto" disabled>Bắt đầu quét</button></div>
+        <div class="scan-actions"><button class="main" id="bAuto" disabled>Bắt đầu quét</button></div>
         <p class="scan-note" id="scanFirmware" role="status">Đang xác minh firmware hỗ trợ quét tùy chỉnh.</p>
       </div>
     </section>
@@ -474,7 +474,6 @@ function updateButtons(d) {
   $("bAuto").title = why || (scanReady ? "" : "Cần firmware AUTOZ v3");
   $("scanFirmware").textContent = scanReady ? "" : "Cần nạp firmware AUTOZ v3 để quét theo vùng.";
   $("scanFirmware").hidden = scanReady;
-  $("bT").disabled = !!d.auto;
   const h = $("hint");
   h.hidden = !why;
   h.textContent = why;
@@ -657,11 +656,6 @@ $("bAuto").onclick=()=>{
     if(scanVersion>=4)args.push(p.basePeriod);
     send(args.join(" "));
   }catch(e){log(e.message,"err");}
-};
-$("bT").onclick = () => {
-  const v=readSeconds($("tSec"),0.5,600);
-  if(v===null){log("Thời gian dừng phải từ 0,5 đến 600 s.","err");return;}
-  send("T "+v);
 };
 $("bMode").onclick = () => send("MODE " + $("mRoute").value);
 
