@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ĐIỀU KHIỂN BÀN XOAY</title>
+<script>
+(function(){
+  let theme;
+  try { theme=localStorage.getItem('banxoay_theme'); } catch(e) {}
+  if(theme!=='light' && theme!=='dark') theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+  document.documentElement.dataset.theme=theme;
+})();
+</script>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#e6e9ed; --panel:#f7f8fa; --ink:#1c2128; --mute:#64707e; --line:#cfd5dc;
+  --steel:#2f4a66; --steel-ink:#fff; --brass:#b5832a; --stop:#c9362b; --ok:#1d7a5f; --warn:#a8641a;
+  --plate:#20272f; --tick:#9aa6b3;
+}
+html[data-theme="dark"]{color-scheme:dark;--bg:#12161b; --panel:#1a2027; --ink:#e7eaee; --mute:#8d98a6; --line:#2b333c;
+  --steel:#6f98c4; --steel-ink:#0e1318; --brass:#d9a441; --stop:#e5493c; --ok:#3fb68f; --warn:#e0a050;
+  --plate:#0d1115; --tick:#6d7886;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding:env(safe-area-inset-top) 0 0}
+.wrap{max-width:1040px;margin:0 auto;padding:16px 16px 0}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+h1{font-size:20px;margin:0;font-weight:650;letter-spacing:.2px}
+.conn{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mute)}
+.conn.on .dot{background:var(--ok)} .conn.off .dot{background:var(--stop)}
+.grid{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);grid-template-areas:"dial ctrl" "log ctrl";grid-template-rows:auto 1fr;gap:16px;align-items:start}
+.a-dial{grid-area:dial}.a-ctrl{grid-area:ctrl}.a-log{grid-area:log}
+@media(max-width:820px){.grid{grid-template-columns:1fr;grid-template-areas:"dial" "ctrl" "log";grid-template-rows:auto}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card+.card{margin-top:16px}
+h2{font-size:14px;margin:0 0 12px;font-weight:650;color:var(--mute)}
+.dialbox{display:flex;flex-direction:column;align-items:center}
+svg{width:100%;max-width:320px;height:auto;display:block}
+#plate{transform-origin:100px 100px;transition:transform .45s linear}
+.readout{margin-top:6px;text-align:center}
+#deg{font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+#pulse{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12.5px;color:var(--mute)}
+.chip.good{color:var(--ok);border-color:var(--ok)} .chip.bad{color:var(--warn);border-color:var(--warn)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row+.row{margin-top:10px}
+label{font-size:13px;color:var(--mute)}
+input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;min-width:0}
+input[type=number]{width:96px}
+input[type=text],input[type=password]{flex:1 1 200px}
+button{font:inherit;cursor:pointer;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:8px 14px;min-height:40px}
+button:hover{border-color:var(--steel)}
+button.main{background:var(--steel);color:var(--steel-ink);border-color:var(--steel);font-weight:600}
+:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.quick button{min-width:58px;font-variant-numeric:tabular-nums}
+.sep{border:0;border-top:1px solid var(--line);margin:14px 0}
+details summary{cursor:pointer;color:var(--mute);font-size:14px}
+details[open] summary{margin-bottom:12px}
+#log{list-style:none;margin:0;padding:0;max-height:180px;overflow:auto;font-size:13px}
+#log li{padding:3px 0;border-bottom:1px solid var(--line);color:var(--mute)}
+#log li.err{color:var(--stop)} #log li.ok{color:var(--ink)}
+#log time{margin-right:8px;font-variant-numeric:tabular-nums}
+
+
+.hint{border:1px solid var(--warn);color:var(--warn);border-radius:8px;padding:8px 12px;margin-bottom:16px;font-size:14px}
+.bar{height:6px;border-radius:3px;background:var(--line);margin-top:12px;width:100%;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--steel);transition:width .4s}
+.sub{font-size:12.5px;color:var(--mute);margin-top:6px;text-align:center}
+button:disabled{opacity:.45;cursor:not-allowed}
+input[type=checkbox]{width:18px;height:18px;padding:0}
+.chk{display:flex;gap:8px;align-items:center;color:var(--ink)}
+
+#toast{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);max-width:92vw;padding:9px 16px;
+  border-radius:8px;background:var(--plate);color:#fff;border:1px solid var(--line);font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:10}
+#toast.show{opacity:1} #toast.show.err{background:var(--stop);border-color:var(--stop)}
+@media(prefers-reduced-motion:reduce){#plate,.bar i,#toast{transition:none}}
+
+.wifi-summary{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;margin:0 0 16px;padding:12px 16px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.wifi-summary .wifi-info{min-width:0;flex:1}.wifi-label{font-size:12px;color:var(--mute);display:flex;align-items:center;gap:7px}.wifi-name{font-size:16px;font-weight:650;overflow-wrap:anywhere;margin-top:3px}.wifi-meta{font-size:12px;color:var(--mute);overflow-wrap:anywhere}.wifi-dot{width:8px;height:8px;border-radius:50%;background:var(--mute);flex:none}.wifi-dot.on{background:var(--ok)}.wifi-dot.off{background:var(--stop)}
+.wifi-dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:15px;padding:20px;width:min(480px,calc(100% - 24px));max-height:90dvh;overflow:auto;box-shadow:0 16px 60px #0005}.wifi-dialog::backdrop{background:#0009}.wifi-dialog h2{font-size:19px;color:var(--ink);margin:0}.wifi-dialog .head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.wifi-dialog .close{padding:4px 12px;min-height:34px}.wifi-dialog .field{display:grid;gap:5px;margin:12px 0}.wifi-dialog input{width:100%;min-height:40px}.wifi-dialog .field input{flex:auto}.wifi-dialog .sub{text-align:left}.wifi-dialog .full{width:100%;margin-top:8px}.wifi-dialog .network-list{display:grid;gap:6px;max-height:220px;overflow:auto;margin:8px 0}.wifi-dialog .network{display:flex;justify-content:space-between;gap:10px;align-items:center;text-align:left;width:100%;overflow-wrap:anywhere}.wifi-dialog .network small{display:block;color:var(--mute);font-size:11px}.wifi-dialog .network.selected{border-color:var(--ok)}.wifi-dialog .network span:first-child{min-width:0}.wifi-dialog .network span:last-child{white-space:nowrap;color:var(--mute);font-size:12px}.wifi-dialog .notice{padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--line);font-size:13px;margin:10px 0;overflow-wrap:anywhere}.wifi-dialog .notice.good{border-color:var(--ok);color:var(--ok)}.wifi-dialog .notice.bad{border-color:var(--stop);color:var(--stop)}.wifi-dialog details{margin:12px 0}.wifi-dialog .local-link{display:inline-block;color:var(--steel);font-size:13px;margin-top:12px}.wifi-dialog .muted{font-size:12px;color:var(--mute);margin:8px 0}.wifi-dialog .wifi-input-row{display:flex;gap:6px}.wifi-dialog .wifi-input-row input{flex:1;min-width:0}
+@media(max-width:540px){header{align-items:flex-start;flex-direction:column}.wifi-summary{padding:12px}.wifi-summary button{padding:7px 10px;font-size:13px}.wifi-dialog{padding:15px}}
+.header-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px 14px;flex-wrap:wrap;min-width:0}
+.theme-toggle{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:6px 11px;font-size:13px;white-space:nowrap}
+.theme-toggle svg{width:16px;height:16px;flex:none}
+.theme-toggle .moon{display:none}
+html[data-theme="dark"] .theme-toggle .moon{display:none}
+html[data-theme="dark"] .theme-toggle .sun{display:block}
+html[data-theme="light"] .theme-toggle .sun{display:none}
+html[data-theme="light"] .theme-toggle .moon{display:block}
+@media(max-width:540px){.header-actions{width:100%;justify-content:space-between}.header-actions .conn{flex:1;justify-content:flex-end;min-width:0}.header-actions .dot{flex:none}}
+
+:root{--bg:#eef3f7;--panel:#fff;--ink:#1d3448;--mute:#586e80;--line:#d6e2eb;--steel:#087f7c;--steel-ink:#fff;--dial-accent:#49c8c0;--brass:#b78224;--plate:#193347;--tick:#a6bacb;--stop:#c9362b}
+html[data-theme="dark"]{--bg:#0d1520;--panel:#152131;--ink:#e7eef6;--mute:#9aafc3;--line:#293d52;--steel:#46c9c1;--steel-ink:#092825;--dial-accent:#46c9c1;--plate:#0e1926;--tick:#9aaec2;--brass:#e0b35a;--stop:#d83d32}
+.wrap{max-width:1160px;padding:20px 20px calc(130px + env(safe-area-inset-bottom))}
+.brand{flex:none}.brand span{font-size:12px;color:var(--mute)}h1{font-size:23px;font-weight:750;letter-spacing:-.5px}
+.header-actions{gap:7px}.tool-button{min-height:36px;font-size:13px;padding:6px 10px}.conn{font-size:12px}.dot{flex:none}
+.grid{grid-template-columns:minmax(0, .86fr) minmax(0,1.45fr);gap:14px;grid-template-rows:auto 1fr}.card{border-radius:13px;padding:17px}.card+.card{margin-top:14px}h2{color:var(--ink);font-size:15px;font-weight:700}.dial-title{align-self:stretch;margin-bottom:6px}.dialbox svg{max-width:255px}.angle-label{font-size:10px;letter-spacing:1.4px;color:var(--mute);font-weight:700}.readout{margin-top:0}#deg{font-size:42px}.chips{display:grid;grid-template-columns:1fr 1fr;width:100%;text-align:center}.chip{border-radius:7px;padding:6px 4px;background:var(--bg)}.field-caption{font-size:12px;color:var(--mute);margin-bottom:7px}.quick button{flex:1}.section-note{float:right;font-size:11px;font-weight:500;color:var(--mute)}#log{max-height:116px;min-height:35px}.wifi-summary{border-radius:13px}.stopbar button,.config-dialog .row{display:grid;grid-template-columns:1fr;gap:5px;margin:12px 0}.config-dialog input:not([type=checkbox]),.config-dialog select{width:100%}.config-dialog .chk{line-height:1.5}.config-dialog .chk input{flex:none;width:18px;min-height:18px}.config-dialog .row button{width:100%}.config-dialog summary{font-size:12px}.config-dialog .head{margin-bottom:8px}
+@media(max-width:820px){.grid{grid-template-columns:1fr;grid-template-areas:"dial" "ctrl" "log";grid-template-rows:auto}.header-actions{justify-content:flex-start}header{flex-wrap:wrap}.wrap{padding:14px 12px calc(145px + env(safe-area-inset-bottom))}.dialbox svg{max-width:225px}}
+@media(max-width:540px){.header-actions .conn{flex:1 0 100%;justify-content:flex-start}.header-actions{justify-content:flex-start}.section-note{float:none;display:block;margin-top:3px}.card{padding:14px}.row{gap:7px}.quick button{min-width:46px;padding:8px}.wifi-summary{margin-bottom:12px}}
+
+/* Compact controls / activity log */
+.grid{grid-template-areas:"dial ctrl";grid-template-rows:auto}
+.header-actions{align-items:center;gap:7px}
+.tool-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.tool-button svg{width:15px;height:15px;flex:none}
+.theme-toggle{width:36px;height:36px;padding:0;justify-content:center;flex:none}
+.theme-toggle svg{width:19px;height:19px}
+.wrap{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+
+.dial-stop .stop-control,.modal-stop .stop-control{display:inline-flex;align-items:center;justify-content:center;gap:9px;width:auto;min-width:124px;min-height:44px;margin:0;padding:8px 20px;background:var(--stop);border:1px solid var(--stop);color:#fff;font-size:15px;font-weight:750;letter-spacing:.3px;border-radius:8px}
+.stop-control:hover{filter:brightness(1.08)}
+.stop-square{width:11px;height:11px;background:currentColor;border-radius:2px;flex:none}
+
+.log-dialog{width:min(560px,calc(100% - 24px))}
+.log-dialog #log{max-height:min(54dvh,440px);min-height:0;overflow:auto;overscroll-behavior:contain}
+.log-dialog #log li{padding:8px 0;line-height:1.5;overflow-wrap:anywhere}
+.log-dialog .log-empty{padding:18px 0;text-align:center}
+.log-dialog #log:not(:empty)+.log-empty{display:none}
+.modal-stop{position:sticky;bottom:-20px;display:flex;justify-content:flex-end;margin:14px -4px -5px;padding:10px 4px 4px;background:var(--panel);border-top:1px solid var(--line)}
+@media(max-width:820px){.grid{grid-template-areas:"dial" "ctrl";grid-template-rows:auto}.wrap{padding-bottom:calc(120px + env(safe-area-inset-bottom))}}
+@media(max-width:540px){.header-actions .conn{flex:1 0 100%}.header-actions{width:100%;gap:6px}.tool-button{padding:6px 8px;font-size:12px}.theme-toggle{width:34px;height:36px}.modal-stop{bottom:-15px}}
+
+/* Main page scrolls normally; STOP is directly below the position card. */
+body{min-height:100vh;min-height:100dvh}
+.wrap{width:100%;padding-bottom:24px}
+
+
+@media(max-width:820px){.wrap{padding-bottom:12px}}
+
+/* v3: position-aligned STOP and concise device status */
+.a-dial{min-width:0}
+.dial-stop{margin-top:14px;width:100%}
+.dial-stop .stop-control{width:100%;min-height:46px;font-size:16px}
+.header-actions .conn{display:inline-flex;flex:0 0 auto;align-items:center;justify-content:center;gap:7px;white-space:nowrap;padding:8px 10px;font-size:12px;font-weight:700;letter-spacing:.35px}
+.conn .dot{width:9px;height:9px}
+.conn.on{color:var(--ok)}
+.conn.off{color:var(--stop)}
+@media(max-width:540px){.header-actions .conn{flex:0 0 auto;padding:7px 4px}.dial-stop{margin-top:10px}.dial-stop .stop-control{min-height:46px}}
+/* Quét góc tùy chỉnh */
+.scan-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.scan-fields label{display:grid;gap:5px;font-size:12px}
+.scan-fields input[type=number]{width:100%;min-height:40px}
+.hold-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:15px 0 8px}
+.hold-head strong{font-size:13px}.hold-head button{min-height:32px;padding:5px 10px;font-size:12px}
+.scan-note{font-size:12px;color:var(--mute);margin:8px 0;overflow-wrap:anywhere}
+.scan-actions{display:flex;gap:8px;margin-top:12px}.scan-actions .main{flex:1}.scan-actions button{min-height:42px}
+#scanHoldStatus{color:var(--warn);font-weight:650;margin-top:8px}
+@media(max-width:380px){.scan-fields{gap:8px}.scan-actions{flex-wrap:wrap}}
+
+.zone-card{border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:12px;margin:8px 0}
+.zone-card .zone-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:12px;font-weight:650}
+.zone-card .zone-remove{min-height:30px;padding:2px 10px;color:var(--stop)}
+.zone-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+.zone-fields label{display:grid;gap:4px;font-size:12px}
+.zone-fields input,.zone-fields select{width:100%;min-height:38px}
+.zone-full{grid-column:1/-1}.zone-preview{font-size:12px;color:var(--mute);margin:7px 0 0}
+#scanPreview[data-error="true"]{color:var(--stop)}#scanZoneStatus{color:var(--steel);font-weight:650}
+.scan-speed-field{grid-column:1/-1}
+.scan-speed-field small{font-size:11px;color:var(--mute);font-weight:400}
+.zone-preview{line-height:1.6}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><h1>ĐIỀU KHIỂN BÀN XOAY</h1><span>Hệ thống điều khiển bàn xoay</span></div>
+    <div class="header-actions">
+      <button type="button" id="themeToggle" class="theme-toggle" aria-label="Chuyển giao diện sáng hoặc tối" title="Chuyển giao diện sáng hoặc tối">
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.7 8.7 0 1 0 20.5 14Z"/></svg>
+      </button>
+      <button type="button" id="openConnection" class="tool-button">⚙ Kết nối</button><button type="button" id="openAdvanced" class="tool-button">☷ Cài đặt</button><button type="button" id="openLog" class="tool-button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>Nhật ký</button><div class="conn off" id="conn" role="status" title="Chờ xác minh kết nối"><span class="dot" aria-hidden="true"></span><span id="connText">OFFLINE</span></div>
+    </div>
+  </header>
+  <div class="wifi-summary" aria-live="polite">
+    <div class="wifi-info"><div class="wifi-label"><span class="wifi-dot" id="wifiDot"></span>Wi-Fi của bàn xoay</div><div class="wifi-name" id="wifiName">Đang kiểm tra...</div><div class="wifi-meta" id="wifiMeta">Chờ trạng thái thiết bị</div></div>
+    <button id="openWifi" type="button">⚙ Cấu hình Wi-Fi</button>
+  </div>
+
+  <div class="grid">
+    <section class="a-dial">
+      <div class="card dialbox"><h2 class="dial-title">Vị trí hiện tại</h2>
+        <svg viewBox="0 0 200 200" role="img" aria-label="Mặt số góc bàn xoay">
+          <circle cx="100" cy="100" r="96" fill="var(--panel)" stroke="var(--line)"/>
+          <g id="plate">
+            <circle cx="100" cy="100" r="88" fill="var(--plate)"/><circle cx="100" cy="100" r="55" fill="none" stroke="var(--tick)" stroke-opacity=".22"/>
+            <g id="ticks"></g>
+            <path d="M100 100V57" stroke="var(--dial-accent)" stroke-width="2.4" stroke-linecap="round"/><circle cx="100" cy="57" r="3" fill="var(--dial-accent)"/><circle cx="100" cy="100" r="4" fill="var(--dial-accent)"/>
+          </g>
+          <path d="M100 19 L94 4 L106 4 Z" fill="var(--brass)"/><text x="100" y="36" text-anchor="middle" font-size="7" font-weight="600" fill="var(--brass)">REF</text>
+        </svg>
+        <div class="readout"><div class="angle-label">GÓC HIỆN TẠI</div>
+          <div id="deg">--</div>
+          <div id="pulse">Xung: --</div>
+        </div>
+        <div class="chips">
+          <span class="chip" id="cHomed">HOME: --</span>
+          <span class="chip" id="cSensor">Cảm biến: --</span>
+          <span class="chip" id="cAuto">AUTO: --</span>
+          <span class="chip" id="cState">--</span>
+        </div>
+        <div class="bar" id="autoBar" hidden><i id="autoFill"></i></div>
+        <div class="sub" id="autoTxt" hidden></div>
+        <div class="sub" id="scanHoldStatus" role="status" hidden></div>
+        <div class="sub" id="scanZoneStatus" hidden></div>
+        <div class="sub" id="scanTimeStatus" hidden></div>
+        <div class="sub" id="upTxt"></div>
+      </div>
+      <div class="dial-stop"><button type="button" class="stop-control" data-cmd="STOP" aria-label="Dừng động cơ ngay" title="Lệnh dừng qua Cloud có thể có độ trễ"><span class="stop-square" aria-hidden="true"></span>DỪNG</button></div>
+    </section>
+
+    <section class="a-ctrl">
+      <div id="hint" class="hint" hidden></div>
+      <div class="card">
+        <h2>Thiết lập vị trí</h2>
+        <div class="row">
+          <button class="main" data-cmd="HOMEONLY" data-confirm="Bàn sẽ quay để tìm cảm biến HOME. Tiếp tục?">Tìm HOME</button>
+          <button data-cmd="HOME" data-confirm="Bàn sẽ về HOME rồi tự quay 0 đến 360°. Tiếp tục?">HOME + Quét 360°</button>
+        </div>
+        <div class="row">
+          <label for="rstRoute">Hướng quay</label>
+          <select id="rstRoute"><option value="">Đường ngắn nhất</option><option value=" CW">Thuận (CW)</option><option value=" CCW">Ngược (CCW)</option></select>
+          <button id="bReset">Trở về 0°</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Điều khiển góc quay</h2><div class="field-caption">Góc đặt nhanh</div>
+        <div class="row quick">
+          <button data-cmd="GO -90">−90°</button>
+          <button data-cmd="GO 0">0°</button>
+          <button data-cmd="GO 90">90°</button>
+          <button data-cmd="GO 180">180°</button>
+        </div>
+        <div class="row">
+          <label for="goDeg">Góc đích (−180° đến 180°)</label>
+          <input type="number" id="goDeg" value="0" step="0.1" min="-180" max="180" inputmode="decimal">
+          <select id="goRoute"><option value="">Đường ngắn nhất</option><option value=" CW">Thuận (CW)</option><option value=" CCW">Ngược (CCW)</option></select>
+          <button class="main" id="bGo">Thực thi</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Quét góc tự động <span class="section-note" id="scanStepLabel">Bước góc: 1°</span></h2>
+        <div class="scan-fields">
+          <label>Góc bắt đầu (°)<input type="number" id="aFrom" value="0" step="1" min="-360" max="360"></label>
+          <label>Góc kết thúc (°)<input type="number" id="aTo" value="360" step="1" min="-360" max="360"></label>
+          <label>Góc quét (°)<input type="number" id="aStep" value="1" step="1" min="1" max="360"></label>
+          <label>Thời gian dừng mỗi góc (s)<input type="number" id="tSec" value="6" step="0.1" min="0.5" max="600"></label>
+          <label class="scan-speed-field">Vận tốc quay (°/s)<input type="number" id="aSpeed" value="4.6875" step="any" min="0.1" max="4.6875"><small id="speedHint">0,1–4,6875 °/s · vận tốc chung</small></label>
+        </div>
+        <hr class="sep">
+        <div class="hold-head"><strong>Vùng quét tùy chọn</strong><button type="button" id="addZone">+ Thêm vùng</button></div>
+        <div id="zoneList"></div>
+        <p class="scan-note" id="zoneHint">Thêm vùng để đặt bước góc và thời gian dừng riêng.</p>
+        <p class="scan-note" id="scanPreview" aria-live="polite"></p>
+        <div class="scan-actions"><button id="bT" title="Lưu thời gian dừng mỗi góc">Đặt thời gian dừng</button><button class="main" id="bAuto" disabled>Bắt đầu quét</button></div>
+        <p class="scan-note" id="scanFirmware" role="status">Đang xác minh firmware hỗ trợ quét tùy chỉnh.</p>
+      </div>
+    </section>
+
+  </div>
+
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+
+<dialog class="wifi-dialog log-dialog" id="logDialog" aria-labelledby="logTitle">
+  <div class="head"><h2 id="logTitle">Nhật ký hoạt động</h2><button type="button" class="close" id="closeLog" aria-label="Đóng">×</button></div>
+  <p class="muted">Lệnh điều khiển và phản hồi từ bàn xoay • tối đa 40 mục gần nhất.</p>
+  <ul id="log" aria-label="Lịch sử hoạt động"></ul>
+  <p class="log-empty muted">Chưa có hoạt động nào.</p>
+<div class="modal-stop"><button type="button" class="stop-control" data-cmd="STOP" aria-label="Dừng động cơ ngay"><span class="stop-square" aria-hidden="true"></span>DỪNG</button></div>
+</dialog>
+<dialog class="wifi-dialog config-dialog" id="connectionDialog" aria-labelledby="connectionTitle"><div class="head"><h2 id="connectionTitle">Cấu hình kết nối</h2><button type="button" class="close" id="closeConnection" aria-label="Đóng">×</button></div><details id="settings" open><summary>Thông số kết nối</summary>          <div class="row">
+            <label for="mode">Kiểu</label>
+            <select id="mode">
+              <option value="firebase">Firebase (qua Internet)</option>
+              <option value="local">Cục bộ (Wi-Fi do mạch phát)</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="ip">Địa chỉ mạch</label>
+            <input type="text" id="ip" placeholder="192.168.4.1" autocomplete="off">
+          </div>
+          <div class="row">
+            <label for="ltoken">Token cục bộ</label>
+            <input type="password" id="ltoken" placeholder="Để trống nếu mạch không đặt" autocomplete="off">
+          </div>
+          <div class="row">
+            <label for="fburl">URL Firebase</label>
+            <input type="text" id="fburl" placeholder="https://iot-dht11-control-default-rtdb.firebaseio.com" autocomplete="off">
+          </div>
+          <div class="row">
+            <label for="fauth">Khóa Firebase</label>
+            <input type="password" id="fauth" placeholder="Để trống nếu Rules đã mở" autocomplete="off">
+          </div>
+
+          <div class="row"><button class="main" id="bSave">Lưu và kết nối</button></div></details><div class="modal-stop"><button type="button" class="stop-control" data-cmd="STOP" aria-label="Dừng động cơ ngay"><span class="stop-square" aria-hidden="true"></span>DỪNG</button></div>
+</dialog>
+<dialog class="wifi-dialog config-dialog" id="advancedDialog" aria-labelledby="advancedTitle"><div class="head"><h2 id="advancedTitle">Cài đặt nâng cao</h2><button type="button" class="close" id="closeAdvanced" aria-label="Đóng">×</button></div>        <div class="row">
+          <label for="mRoute">Hướng của nút RESET trên mạch</label>
+          <select id="mRoute"><option value="SHORT">Đường ngắn nhất</option><option value="CW">Thuận (CW)</option><option value="CCW">Ngược (CCW)</option></select>
+          <button id="bMode">Đặt hướng</button>
+        </div>
+        <div class="row"><button data-cmd="STATUS">In trạng thái ra Serial</button></div>
+          <div class="row"><label class="chk"><input type="checkbox" id="confirm"> Hỏi xác nhận trước khi bàn quay (HOME, RESET, AUTO)</label></div>
+        <button type="button" id="saveAdvanced" class="main full">Lưu tùy chọn xác nhận</button><div class="modal-stop"><button type="button" class="stop-control" data-cmd="STOP" aria-label="Dừng động cơ ngay"><span class="stop-square" aria-hidden="true"></span>DỪNG</button></div>
+</dialog>
+<dialog class="wifi-dialog" id="wifiDialog" aria-labelledby="wifiTitle">
+  <div class="head"><h2 id="wifiTitle">Cấu hình Wi-Fi</h2><button type="button" class="close" id="closeWifi" aria-label="Đóng">×</button></div>
+  <div class="notice"><b id="wifiModalName">Chờ thiết bị</b><div class="muted" id="wifiModalMeta"></div></div>
+  <details id="wifiAuthDetails"><summary>⚙ Đăng nhập Firebase (Cloud)</summary>
+    <label class="field">Web API Key<input id="wifiKey" autocomplete="off" spellcheck="false"></label>
+    <label class="field">Email Firebase<input id="wifiEmail" type="email" autocomplete="username"></label>
+    <label class="field">Mật khẩu Firebase<input id="wifiAuthPass" type="password" autocomplete="current-password"></label>
+    <button type="button" id="wifiLogin" class="full">Đăng nhập</button>
+    <p class="muted">Chỉ lưu API Key và email trên trình duyệt; không lưu mật khẩu. Dùng tài khoản được cấp quyền điều khiển và Wi-Fi. Đăng nhập lại khi mở trang mới.</p>
+  </details>
+  <div class="row"><button type="button" id="wifiScan">↻ Quét Wi-Fi</button><span id="wifiScanMsg" class="muted"></span></div>
+  <div class="network-list" id="wifiNetworks"></div>
+  <form id="wifiCloudForm">
+    <label class="field">Tên Wi-Fi (SSID)<input id="wifiNewSsid" maxlength="32" required placeholder="Chọn mạng hoặc nhập tên" autocomplete="off"></label>
+    <label class="field">Mật khẩu Wi-Fi<div class="wifi-input-row"><input id="wifiNewPass" type="password" maxlength="63" autocomplete="new-password" placeholder="Để trống nếu mạng mở"><button type="button" id="wifiShowPass">Hiện</button></div></label>
+    <button class="main full" id="wifiConnect" type="submit">Kết nối và lưu mạng</button>
+  </form>
+  <div class="notice" id="wifiResult" role="status" aria-live="polite">Đổi Wi-Fi khi bàn xoay đã dừng. Thiết bị phải đang online.</div>
+  <button type="button" class="full" id="wifiCancel" hidden>Hủy yêu cầu chưa nhận</button>
+  <details><summary>? Hướng dẫn</summary><p class="muted">Cloud chỉ hoạt động khi bàn xoay đang có Internet. Mạng mới cần truy cập được Firebase để được lưu. Mật khẩu được gửi tạm qua nhánh Firebase đã khóa quyền và ESP32-S3 xóa yêu cầu trước khi thử mạng. Không dùng khi Rules công khai. Không vận hành motor trong lúc đổi mạng. Nếu offline, kết nối AP BAN-XOAY-ESP32S3 và mở trang cấu hình cục bộ.</p></details>
+  <a class="local-link" href="http://192.168.4.1/wifi" target="_blank" rel="noopener noreferrer">Mở cấu hình cục bộ (192.168.4.1)</a>
+<div class="modal-stop"><button type="button" class="stop-control" data-cmd="STOP" aria-label="Dừng động cơ ngay"><span class="stop-square" aria-hidden="true"></span>DỪNG</button></div>
+</dialog>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const KEY = "banxoay_cfg";
+const DEFAULT_FB = "https://iot-dht11-control-default-rtdb.firebaseio.com";
+const cfg = { mode: "firebase", ip: "192.168.4.1", ltoken: "", fburl: DEFAULT_FB, fauth: "", confirm: true };
+let hasSaved = false;
+try {
+  const sv = localStorage.getItem(KEY);
+  if (sv) {
+    Object.assign(cfg, JSON.parse(sv));
+    if (!cfg.fburl) cfg.fburl = DEFAULT_FB;
+    hasSaved = true;
+  }
+} catch (e) {}
+if (!hasSaved && location.protocol === "http:" && location.host) {
+  cfg.mode = "local";
+  cfg.ip = location.host;
+}
+
+// ---------- Nhat ky ----------
+function log(msg, cls) {
+  const li = document.createElement("li");
+  if (cls) li.className = cls;
+  const t = document.createElement("time");
+  t.textContent = new Date().toLocaleTimeString("vi-VN");
+  li.append(t, msg);
+  const ul = $("log");
+  ul.prepend(li);
+  while (ul.children.length > 40) ul.lastChild.remove();
+  if (cls) toast(msg, cls);
+}
+let toastT;
+function toast(msg, cls) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "show " + (cls === "err" ? "err" : "");
+  clearTimeout(toastT);
+  toastT = setTimeout(() => { t.className = ""; }, 3500);
+}
+
+// ---------- URL ----------
+function localBase() { return "http://" + cfg.ip.replace(/^https?:\/\//, "").replace(/\/+$/, ""); }
+function localUrl(path, extra) {
+  let u = localBase() + path + (extra || "");
+  if (cfg.ltoken) u += (u.includes("?") ? "&" : "?") + "k=" + encodeURIComponent(cfg.ltoken);
+  return u;
+}
+function fbUrl(path) {
+  const auth = wifiAuth.token && Date.now()<wifiAuth.expires && wifiAuth.base===cfg.fburl.replace(/\/+$/, "") ? wifiAuth.token : cfg.fauth;
+  return cfg.fburl.replace(/\/+$/, "") + path + (auth ? "?auth=" + encodeURIComponent(auth) : "");
+}
+
+function httpMsg(code) {
+  if (cfg.mode === "local") return code === 401 ? "sai token (mã 401)" : "mã " + code;
+  if (code === 401 || code === 403) return "Rules Firebase chưa mở (mã " + code + ")";
+  if (code === 404) return "sai URL database (mã 404)";
+  return "mã " + code;
+}
+
+async function timed(url, opt, ms) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), ms || 2500);
+  try { return await fetch(url, Object.assign({}, opt, { signal: c.signal })); }
+  finally { clearTimeout(t); }
+}
+
+// ---------- Gui lenh ----------
+async function send(cmd) {
+  cmd = cmd.trim();
+  if (!cmd) return;
+  try {
+    if (cfg.mode === "local") {
+      const r = await timed(localUrl("/cmd", "?c=" + encodeURIComponent(cmd)));
+      const txt = await r.text();
+      log(cmd + ": " + txt, r.ok ? "ok" : "err");
+    } else {
+      if (!cfg.fburl) throw new Error("Chưa nhập URL Firebase");
+      const r = await timed(fbUrl("/ban_xoay/cmd.json"), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(cmd)
+      });
+      if (!r.ok) throw new Error("Firebase: " + httpMsg(r.status));
+      log(cmd + ": đã gửi lên Firebase", "ok");
+    }
+  } catch (e) {
+    log(cmd + ": lỗi, " + (e.name === "AbortError" ? "hết thời gian chờ" : e.message), "err");
+  }
+}
+
+// ---------- Doc trang thai ----------
+let shown = 0, busy = false, fails = 0, timer = null;
+let scanReady = false, scanVersion = 0;
+
+function setConn(on, why) {
+  const c = $("conn");
+  c.className = "conn " + (on ? "on" : "off");
+  if (!on) { scanReady = false; scanVersion = 0; updateScanPreview(); $("bAuto").disabled = true; $("scanHoldStatus").hidden = true; $("scanZoneStatus").hidden = true; $("scanTimeStatus").hidden = true; $("scanFirmware").hidden = false; $("scanFirmware").textContent = "Chờ kết nối thiết bị."; }
+  const name = cfg.mode === "local" ? "Cục bộ" : "Firebase";
+  $("connText").textContent = on ? "ONLINE" : "OFFLINE";
+  c.title = on ? name + ": đã kết nối" : name + ": mất kết nối" + (why ? " (" + why + ")" : "");
+}
+
+const STATE_VI = {
+  IDLE: "Nghỉ", MOVING: "Đang quay", HOME_COARSE: "Đang tìm HOME", HOME_BACKOFF: "Đang tìm HOME",
+  HOME_CLEAR: "Đang tìm HOME", HOME_FINE: "Đang tìm HOME", RESET_VERIFY: "Kiểm tra HOME"
+};
+
+function chip(id, text, good) {
+  const el = $(id);
+  el.textContent = text;
+  el.className = "chip " + (good === true ? "good" : good === false ? "bad" : "");
+}
+
+let lastSeq = null, lastUp = null, upAt = Date.now();
+
+function fmtUp(s) { return Math.max(0,Math.round(Number(s)||0)).toLocaleString("vi-VN")+" s"; }
+
+function updateButtons(d) {
+  let why = "";
+  if (d.auto) why = "AUTO đang chạy. Bấm DỪNG trước khi gửi lệnh quay mới.";
+  else if (d.state === "MOVING") why = "Bàn đang quay. Bấm DỪNG trước khi gửi lệnh quay mới.";
+  else if (d.state !== "IDLE") why = "Bàn đang tìm HOME hoặc kiểm tra. Hãy chờ hoặc bấm DỪNG.";
+  else if (!d.homed) why = "Chưa HOME. Bấm Về HOME trước khi quay tới góc hoặc chạy AUTO.";
+  document.querySelectorAll(".quick button, #bGo").forEach(b => { b.disabled = !!why; b.title = why; });
+  const previousScanVersion=scanVersion;
+  scanVersion = Number(d.autoVersion)||0;
+  if(previousScanVersion!==scanVersion)updateScanPreview();
+  scanReady = scanVersion >= 3;
+  $("speedHint").textContent = scanVersion >= 4 ? "0,1–4,6875 °/s · vận tốc chung" : "Firmware v3: chỉ dùng vận tốc mặc định 4,6875 °/s";
+  $("bAuto").disabled = !!why || !scanReady;
+  $("bAuto").title = why || (scanReady ? "" : "Cần firmware AUTOZ v3");
+  $("scanFirmware").textContent = scanReady ? "" : "Cần nạp firmware AUTOZ v3 để quét theo vùng.";
+  $("scanFirmware").hidden = scanReady;
+  $("bT").disabled = !!d.auto;
+  const h = $("hint");
+  h.hidden = !why;
+  h.textContent = why;
+}
+
+function render(d) {
+  const deg = Number(d.deg);
+  $("deg").textContent = deg.toFixed(2) + "°";
+  $("pulse").textContent = "Xung: " + d.pulse;
+  const delta = ((deg - shown) % 360 + 540) % 360 - 180;
+  shown += delta;
+  $("plate").style.transform = "rotate(" + (-shown) + "deg)";
+  chip("cHomed", d.homed ? "Đã HOME" : "Chưa HOME", d.homed);
+  chip("cSensor", "Cảm biến: " + (d.sensor ? "ON" : "OFF"), null);
+  chip("cAuto", "AUTO: " + (d.auto ? "đang chạy" : "tắt"), null);
+  chip("cState", d.auto && d.autoHolding && d.state === "IDLE" ? "Đang dừng theo bước" : (STATE_VI[d.state] || d.state), null);
+  const holding = !!d.auto && !!d.autoHolding && d.state === "IDLE";
+  $("scanHoldStatus").hidden = !holding;
+  if (holding) $("scanHoldStatus").textContent = "Dừng tại " + d.autoHoldAngle + "° • còn " + Math.ceil(Math.max(0, Number(d.autoHoldLeftMs)||0)/1000) + " s";
+  $("scanZoneStatus").hidden = !d.auto || !(Number(d.autoZone)>0);
+  if(!$("scanZoneStatus").hidden) $("scanZoneStatus").textContent="Đang thực hiện vùng " + d.autoZone;
+  $("scanTimeStatus").hidden = !d.auto || !Number(d.autoEstimateMs);
+  if(!$("scanTimeStatus").hidden) $("scanTimeStatus").textContent="Đã chạy " + formatScanTime(Number(d.autoElapsedMs)||0) + " • dự kiến " + formatScanTime(Number(d.autoEstimateMs));
+
+  const showBar = !!d.auto && d.at > 0;
+  $("autoBar").hidden = !showBar;
+  $("autoTxt").hidden = !showBar;
+  if (showBar) {
+    $("autoFill").style.width = Math.min(100, d.ac * 100 / d.at) + "%";
+    $("autoTxt").textContent = "AUTO: " + d.ac + " / " + d.at + "°";
+  }
+
+  if (d.up !== undefined) {
+    if (lastUp !== null && d.up < lastUp) log("Mạch vừa khởi động lại.", "err");
+    if (d.up !== lastUp) upAt = Date.now();
+    lastUp = d.up;
+    $("upTxt").textContent = "Mạch đã chạy " + fmtUp(d.up);
+  }
+
+  if (d.seq !== undefined) {
+    if (lastSeq !== null && d.seq > lastSeq && d.cmd) {
+      const ok = d.res === "OK";
+      log("Mạch xử lý " + d.cmd + ": " + (ok ? "đã chấp nhận" : "bị từ chối, " + d.res), ok ? "ok" : "err");
+    }
+    lastSeq = d.seq;
+  }
+  updateButtons(d);
+}
+
+async function poll() {
+  if (busy) return;
+  busy = true;
+  try {
+    let r;
+    if (cfg.mode === "local") r = await timed(localUrl("/status"));
+    else {
+      if (!cfg.fburl) throw new Error("chưa có URL");
+      r = await timed(fbUrl("/ban_xoay/status.json"));
+    }
+    if (!r.ok) throw new Error(httpMsg(r.status));
+    const d = await r.json();
+    if (!d) throw new Error("chờ ESP32-S3 gửi dữ liệu");
+    fails = 0;
+    render(d);
+    if (d.up !== undefined && Date.now() - upAt > 6000) { setConn(false, "mạch ngừng cập nhật"); renderWifiSummary(d,false); }
+    else { setConn(true); renderWifiSummary(d,true); }
+  } catch (e) {
+    if (++fails >= 3) {
+      const why = e.name === "AbortError" ? "hết thời gian chờ" : e.message;
+      setConn(false, why);
+      renderWifiSummary(null,false);
+      if (fails === 3) log("Không đọc được trạng thái: " + why, "err");
+    }
+  }
+  busy = false;
+}
+
+function startPolling() {
+  clearInterval(timer);
+  renderWifiSummary(null,false);
+  fails = 0;
+  lastSeq = null; lastUp = null; upAt = Date.now();
+  if (cfg.mode === "local" && location.protocol === "https:") {
+    log("Trang đang chạy trên https nên trình duyệt sẽ chặn gọi http tới mạch. Hãy mở file này từ máy hoặc dùng Firebase.", "err");
+  }
+  poll();
+  timer = setInterval(poll, cfg.mode === "local" ? 500 : 1000);
+}
+
+// ---------- Kiem tra dau vao ----------
+function num(id, min, max, label, integer) {
+  const raw = $(id).value.trim();
+  const v = Number(raw);
+  if (raw === "" || !isFinite(v) || v < min || v > max || (integer && !Number.isInteger(v))) {
+    log(label + " phải là " + (integer ? "số nguyên " : "số ") + "từ " + min + " đến " + max, "err");
+    return null;
+  }
+  return v;
+}
+
+$("bGo").onclick = () => {
+  const v = num("goDeg", -180, 180, "Góc");
+  if (v !== null) send("GO " + v + $("goRoute").value);
+};
+$("bReset").onclick = () => { if (ask("Bàn sẽ quay về góc 0. Tiếp tục?")) send("RESET" + $("rstRoute").value); };
+// Lịch quét chạy hoàn toàn trên ESP32; web chỉ gửi một lệnh cấu hình.
+// AUTOZ firmware computes the same schedule. Preview is nominal, excludes initial positioning.
+const SCAN_PULSES=6400, SCAN_PERIOD=12000;
+function scanPulse(a){const x=a*SCAN_PULSES/360;return x<0?-Math.round(-x):Math.round(x);}
+function formatScanTime(ms){return (Math.max(0,ms)/1000).toLocaleString("vi-VN",{maximumFractionDigits:1})+" s";}
+function scanPlan(a,b,step,ms,zones,basePeriod){
+  const dir=b>=a?1:-1, distance=Math.abs(b-a);
+  const ranges=zones.map(z=>({...z,entry:dir>0?z.lo-a:a-z.hi,exit:dir>0?z.hi-a:a-z.lo,dwellTotal:0}));
+  const zi=d=>ranges.findIndex(z=>d>=z.entry&&d<z.exit);
+  const points=[];
+  for(let d=0;d<=distance;d++){
+    const j=zi(d),z=ranges[j],angle=a+dir*d;
+    if(d!==0&&d!==distance&&!ranges.some(q=>q.entry===d||q.exit===d)&&(z?(d-z.entry)%(z.step||step):d%step)!==0)continue;
+    const dwell=d===distance?0:(z?.dwell||ms);
+    if(z)z.dwellTotal+=dwell;
+    points.push({d,angle,dwell,zone:j,period:basePeriod});
+  }
+  ranges.forEach((z,i)=>{
+    z.pulses=Math.abs(scanPulse(z.hi)-scanPulse(z.lo));
+    // v5: 0 seconds means inherit the exact base pulse period. Older versions require whole seconds.
+    z.period=z.seconds===0?basePeriod:Math.round(z.seconds*1000000/z.pulses);
+    z.totalMs=z.pulses*z.period/1000+z.dwellTotal;
+  });
+  let total=0;
+  points.forEach((p,i)=>{total+=p.dwell;if(i+1<points.length){p.period=p.zone<0?basePeriod:ranges[p.zone].period;total+=Math.abs(scanPulse(points[i+1].angle)-scanPulse(p.angle))*p.period/1000;}});
+  return {points,ranges,total};
+}
+function readSeconds(el,lo,hi,allowZero=false){
+  const x=Number(el.value),ms=Math.round(x*1000);
+  return el.value.trim()!==''&&Number.isFinite(x)&&Math.abs(x*1000-ms)<1e-6&&((allowZero&&x===0)||(x>=lo&&x<=hi))?ms:null;
+}
+function readScanSettings(){
+  const val=(el,lo,hi)=>{const x=Number(el.value);return el.value.trim()!==''&&Number.isInteger(x)&&x>=lo&&x<=hi?x:null;};
+  const a=val($("aFrom"),-360,360),b=val($("aTo"),-360,360),step=val($("aStep"),1,360),ms=readSeconds($("tSec"),0.5,600);
+  const speed=Number($("aSpeed").value);
+  if([a,b,step,ms].includes(null))throw Error("Kiểm tra góc, bước (1–360°), thời gian dừng (0,5–600 s).");
+  if(!Number.isFinite(speed)||speed<0.1||speed>4.6875)throw Error("Vận tốc phải từ 0,1 đến 4,6875 °/s.");
+  const basePeriod=Math.max(SCAN_PERIOD,Math.round(360000000/(SCAN_PULSES*speed)));
+  if(Math.abs(b-a)>360)throw Error("AUTO chỉ quay tối đa 360° mỗi lần.");
+  const low=Math.min(a,b),high=Math.max(a,b),zones=[];
+  for(const row of $("zoneList").children){
+    const lo=val(row.querySelector('.zone-lo'),low,high),hi=val(row.querySelector('.zone-hi'),low,high),zstep=val(row.querySelector('.zone-step'),0,360),wait=readSeconds(row.querySelector('.zone-dwell'),0.5,600,true);
+    if([lo,hi,zstep,wait].includes(null)||lo>=hi)throw Error("Vùng phải nằm trong khoảng quét; góc đầu nhỏ hơn góc cuối, dừng 0 hoặc 0,5–600 s.");
+    if(zones.some(z=>lo<z.hi&&z.lo<hi))throw Error("Các vùng không được chồng lấn.");
+    const pulses=Math.abs(scanPulse(hi)-scanPulse(lo));
+    const seconds=scanVersion>=5?0:Math.ceil(pulses*basePeriod/1000000);
+    zones.push({lo,hi,seconds,mode:0,step:zstep,dwell:wait});
+  }
+  return {a,b,step,ms,speed,basePeriod,zones,...scanPlan(a,b,step,ms,zones,basePeriod)};
+}
+function updateScanPreview(){
+  $("scanStepLabel").textContent="Bước góc: "+($("aStep").value||"--")+"°";
+  const z=$("zoneList").children.length;
+  $("addZone").disabled=z>=4;
+  $("zoneHint").textContent=z?("Góc quét hoặc thời gian dừng bằng 0 = dùng thiết lập chung."+(scanVersion>=5?" Vùng dùng vận tốc chung.":" Firmware v3/v4: thời gian quay tự làm tròn lên giây, vận tốc vùng có thể thấp hơn.")):"Thêm vùng để đặt bước góc và thời gian dừng riêng.";
+  Array.from($("zoneList").children).forEach((row,i)=>{row.querySelector('.zone-title').textContent="Vùng "+(i+1);row.querySelector('.zone-preview').textContent='';});
+  try{const p=readScanSettings();$("scanPreview").dataset.error='false';$("scanPreview").textContent=p.points.length+" vị trí • Dự kiến "+formatScanTime(p.total)+" (từ góc bắt đầu)";
+    p.ranges.forEach((z,i)=>{$("zoneList").children[i].querySelector('.zone-preview').textContent="Vận tốc ~"+(360000000/(SCAN_PULSES*z.period)).toFixed(4)+" °/s • Quay "+formatScanTime(z.pulses*z.period/1000)+" • Dừng "+formatScanTime(z.dwellTotal)+" • Tổng ~"+formatScanTime(z.totalMs);});
+  }catch(e){$("scanPreview").dataset.error='true';$("scanPreview").textContent=e.message;}
+}
+$("addZone").onclick=()=>{
+  if($("zoneList").children.length>=4)return;
+  const row=document.createElement('div');row.className='zone-card';
+  row.innerHTML='<div class="zone-head"><span class="zone-title">Vùng</span><button type="button" class="zone-remove" aria-label="Xóa vùng">×</button></div><div class="zone-fields"><label>Từ góc (°)<input class="zone-lo" type="number" min="-360" max="360" step="1" value="30"></label><label>Đến góc (°)<input class="zone-hi" type="number" min="-360" max="360" step="1" value="40"></label><label>Góc quét (°)<input class="zone-step" type="number" min="0" max="360" step="1" value="0"></label><label>Dừng mỗi góc (s)<input class="zone-dwell" type="number" min="0" max="600" step="0.1" value="0"></label></div><p class="zone-preview"></p>';
+  row.querySelector('button').onclick=()=>{row.remove();updateScanPreview();};row.addEventListener('input',updateScanPreview);row.addEventListener('change',updateScanPreview);$("zoneList").append(row);updateScanPreview();
+};
+["aFrom","aTo","aStep","tSec","aSpeed"].forEach(id=>$(id).addEventListener('input',updateScanPreview));
+updateScanPreview();
+$("bAuto").onclick=()=>{
+  if(!scanReady||!$('conn').classList.contains('on')){log("Cần firmware AUTOZ v3 và thiết bị online.","err");return;}
+  try{const p=readScanSettings();
+    if(scanVersion<4&&p.basePeriod!==SCAN_PERIOD)throw Error("Cần nạp firmware AUTOZ v4 để thay đổi vận tốc chung.");
+    if(!ask("Quét "+p.a+"° đến "+p.b+"°, bước "+p.step+"°, vận tốc chung "+p.speed+" °/s, "+p.zones.length+" vùng. Dự kiến "+formatScanTime(p.total)+". Tiếp tục?"))return;
+    const args=[scanVersion>=4?"AUTOZ4":"AUTOZ",p.a,p.b,p.step,p.ms,0,p.zones.length,...p.zones.flatMap(z=>[z.lo,z.hi,z.seconds,0,z.step,z.dwell])];
+    if(scanVersion>=4)args.push(p.basePeriod);
+    send(args.join(" "));
+  }catch(e){log(e.message,"err");}
+};
+$("bT").onclick = () => {
+  const v=readSeconds($("tSec"),0.5,600);
+  if(v===null){log("Thời gian dừng phải từ 0,5 đến 600 s.","err");return;}
+  send("T "+v);
+};
+$("bMode").onclick = () => send("MODE " + $("mRoute").value);
+
+function ask(msg) { return !cfg.confirm || window.confirm(msg); }
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-cmd]");
+  if (!b || b.disabled) return;
+  if (b.dataset.confirm && !ask(b.dataset.confirm)) return;
+  send(b.dataset.cmd);
+});
+document.addEventListener("keydown", e => {
+  const t = e.target.tagName;
+  if (e.key === "Escape" || (e.key === " " && t !== "INPUT" && t !== "SELECT" && t !== "BUTTON" && t !== "TEXTAREA")) {
+    e.preventDefault();
+    send("STOP");
+  }
+});
+
+// ---------- Cai dat ----------
+function fillSettings() {
+  $("mode").value = cfg.mode; $("ip").value = cfg.ip; $("ltoken").value = cfg.ltoken;
+  $("fburl").value = cfg.fburl; $("fauth").value = cfg.fauth; $("confirm").checked = cfg.confirm;
+}
+$("bSave").onclick = () => {
+  cfg.mode = $("mode").value;
+  cfg.ip = $("ip").value.trim() || "192.168.4.1";
+  cfg.ltoken = $("ltoken").value.trim();
+  cfg.fburl = $("fburl").value.trim() || DEFAULT_FB;
+  cfg.fauth = $("fauth").value.trim();
+  cfg.confirm = $("confirm").checked;
+  try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) { log("Không lưu được cài đặt trên trình duyệt này.", "err"); }
+  log("Đã lưu, kiểu kết nối: " + (cfg.mode === "local" ? "Cục bộ" : "Firebase"), "ok");
+  setConn(false);
+  resetWifiSession();
+  startPolling();
+};
+
+// ---------- Mat so ----------
+(function drawTicks() {
+  const g = $("ticks");
+  const ns = "http://www.w3.org/2000/svg";
+  for (let a = 0; a < 360; a += 5) {
+    const major = a % 30 === 0;
+    const len = major ? 9 : 4;
+    const rad = a * Math.PI / 180;
+    const x1 = 100 + Math.sin(rad) * 86, y1 = 100 - Math.cos(rad) * 86;
+    const x2 = 100 + Math.sin(rad) * (86 - len), y2 = 100 - Math.cos(rad) * (86 - len);
+    const l = document.createElementNS(ns, "line");
+    l.setAttribute("x1", x1); l.setAttribute("y1", y1); l.setAttribute("x2", x2); l.setAttribute("y2", y2);
+    l.setAttribute("stroke", "var(--tick)"); l.setAttribute("stroke-width", major ? 1.4 : 0.8);
+    g.appendChild(l);
+    if (a % 90 === 0) {
+      const t = document.createElementNS(ns, "text");
+      const lab = a === 0 ? "0" : a === 90 ? "90" : a === 180 ? "180" : "-90";
+      const rr = 62;
+      t.setAttribute("x", 100 + Math.sin(rad) * rr);
+      t.setAttribute("y", 100 - Math.cos(rad) * rr + 4);
+      t.setAttribute("text-anchor", "middle");
+      t.setAttribute("font-size", "11");
+      t.setAttribute("fill", "var(--tick)");
+      t.setAttribute("transform", "rotate(" + a + " " + (100 + Math.sin(rad) * rr) + " " + (100 - Math.cos(rad) * rr) + ")");
+      t.textContent = lab;
+      g.appendChild(t);
+    }
+  }
+})();
+
+
+// ---------- Wi-Fi Cloud: nhánh độc lập /ban_xoay/wifi ----------
+const WIFI_PREF='banxoay_wifi_auth';
+const wifiAuth={token:'',refresh:'',expires:0,base:'',key:'',email:''};
+let wifiLast=null,wifiOnline=false,wifiDevice=null,wifiRequest=null,wifiPollBusy=false,wifiSubmitting=false,wifiPendingNotice='',wifiLoginBusy=false;
+let wifiStatusTimer=null;
+const wifiBytes=s=>new TextEncoder().encode(s).length;
+function renderWifiSummary(d,online){
+  if(d)wifiLast=d; wifiOnline=!!online;
+  const x=d||wifiLast||{};let name,meta;
+  if(!wifiOnline){name=x.ssid?'Lần cuối: '+x.ssid:'Chưa xác minh Wi-Fi';meta='Thiết bị chưa cập nhật trạng thái';}
+  else if(x.wifiConnected===true&&x.ssid){name=x.ssid;meta=[x.wifiIp,typeof x.wifiRssi==='number'?x.wifiRssi+' dBm':''].filter(Boolean).join(' • ')||'Đã kết nối Wi-Fi';}
+  else if(x.wifiConnected===false){name='Chưa kết nối Wi-Fi ngoài';meta='AP cục bộ vẫn có thể hoạt động';}
+  else{name='Chưa có tên Wi-Fi';meta='Cần cập nhật firmware bàn xoay';}
+  $('wifiDot').className='wifi-dot '+(wifiOnline&&x.wifiConnected?'on':wifiOnline?'':'off');
+  for(const id of ['wifiName','wifiModalName'])$(id).textContent=name;
+  for(const id of ['wifiMeta','wifiModalMeta'])$(id).textContent=meta;
+  wifiUpdateControls();
+}
+function wifiNotice(text,kind=''){ $('wifiResult').textContent=text;$('wifiResult').className='notice '+kind; }
+function wifiUpdateControls(){
+  const d=wifiLast||{}, auth=wifiAuth.token&&Date.now()<wifiAuth.expires&&wifiAuth.base===cfg.fburl.replace(/\/+$/,'');
+  const fresh=wifiDevice&&typeof wifiDevice.updated==='number'&&Math.abs(Date.now()-wifiDevice.updated)<25000;
+  const ok=cfg.mode==='firebase'&&wifiOnline&&d.wifiCloudReady===true&&auth&&fresh&&!wifiDevice.busy&&!d.auto&&d.state==='IDLE'&&!wifiRequest&&!wifiSubmitting;
+  $('wifiScan').disabled=!ok;$('wifiConnect').disabled=!ok;$('wifiCancel').hidden=!wifiRequest;
+  if(!$('wifiDialog').open||wifiRequest||wifiSubmitting||wifiLoginBusy||wifiPendingNotice)return;
+  if(cfg.mode!=='firebase')wifiNotice('Chọn Firebase (qua Internet) trong mục Kết nối, hoặc dùng trang cấu hình cục bộ.');
+  else if(!wifiOnline)wifiNotice('Bàn xoay chưa online. Hãy kết nối Wi-Fi cục bộ trước.');
+  else if(d.wifiCloud!==true)wifiNotice('Cần nạp firmware mới và điền thông tin Firebase Authentication trong code.');
+  else if(!d.wifiCloudReady)wifiNotice('Firmware chưa đăng nhập được Firebase Wi-Fi. Kiểm tra API Key, tài khoản và Rules.');
+  else if(!auth)wifiNotice('Mở mục đăng nhập Firebase để quét và đổi Wi-Fi.');
+  else if(!fresh)wifiNotice('Đang chờ trạng thái Wi-Fi Cloud mới.');
+  else if(d.auto||d.state!=='IDLE'||wifiDevice.busy)wifiNotice('Hãy dừng bàn xoay và chờ thiết bị rảnh trước khi đổi Wi-Fi.');
+  else wifiNotice('Sẵn sàng quét hoặc kết nối Wi-Fi mới.');
+}
+function resetWifiSession(){wifiAuth.token='';wifiAuth.refresh='';wifiAuth.expires=0;wifiDevice=null;wifiRequest=null;wifiPendingNotice='';wifiLast=null;wifiOnline=false;$('wifiNetworks').replaceChildren();$('wifiScanMsg').textContent='';wifiUpdateControls();}
+try{const a=JSON.parse(localStorage.getItem(WIFI_PREF)||'{}');$('wifiKey').value=a.key||'';$('wifiEmail').value=a.email||'';}catch(e){}
+$('openWifi').onclick=()=>{ $('wifiDialog').showModal();wifiPendingNotice='';wifiUpdateControls();wifiPoll(); };
+$('closeWifi').onclick=()=>$('wifiDialog').close();
+$('wifiShowPass').onclick=()=>{let i=$('wifiNewPass');i.type=i.type==='password'?'text':'password';$('wifiShowPass').textContent=i.type==='password'?'Hiện':'Ẩn';};
+function wifiPath(path,auth=true){return cfg.fburl.replace(/\/+$/,'')+'/ban_xoay/wifi/'+path+'.json'+(auth?'?auth='+encodeURIComponent(wifiAuth.token):'');}
+async function wifiFetch(path,opt={},ms=7000){const r=await timed(wifiPath(path),{cache:'no-store',...opt},ms);if(!r.ok){if(r.status===401||r.status===403)wifiAuth.token='';throw Error('Firebase HTTP '+r.status);}return r;}
+// Reject public-readable credentials branch, even if user is logged in.
+async function wifiCheckPrivate(){const r=await timed(wifiPath('request',false),{cache:'no-store'},7000);if(r.status!==401&&r.status!==403)throw Error('Rules chưa khóa nhánh Wi-Fi. Không gửi mật khẩu.');}
+$('wifiLogin').onclick=async()=>{
+  if(wifiLoginBusy)return;wifiLoginBusy=true;$('wifiLogin').disabled=true;wifiPendingNotice='';
+  try{
+    const key=$('wifiKey').value.trim(),email=$('wifiEmail').value.trim(),pass=$('wifiAuthPass').value,base=cfg.fburl.replace(/\/+$/,'');
+    if(!key||!email||!pass)throw Error('Nhập đủ API Key, email và mật khẩu Firebase.');
+    if(!/^https:\/\/[a-z0-9.-]+\.(firebaseio\.com|firebasedatabase\.app)$/i.test(base))throw Error('URL Firebase không hợp lệ.');
+    await wifiCheckPrivate();
+    const r=await timed('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(key),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:pass,returnSecureToken:true})},10000);
+    const j=await r.json();if(!r.ok||!j.idToken)throw Error('Đăng nhập thất bại. Kiểm tra API Key hoặc tài khoản.');
+    if(cfg.fburl.replace(/\/+$/,'')!==base)throw Error('Database đã thay đổi. Đăng nhập lại.');
+    Object.assign(wifiAuth,{token:j.idToken,refresh:j.refreshToken||'',expires:Date.now()+(Number(j.expiresIn)||3600)*1000-60000,base,key,email});
+    $('wifiAuthPass').value='';try{localStorage.setItem(WIFI_PREF,JSON.stringify({key,email}));}catch(e){}
+    $('wifiAuthDetails').open=false;wifiPendingNotice='';wifiNotice('Đã đăng nhập. Đang đọc thiết bị.','good');
+    await wifiPoll();poll();
+  }catch(e){wifiAuth.token='';wifiPendingNotice=e.message;wifiNotice(e.message,'bad');}
+  finally{wifiLoginBusy=false;$('wifiLogin').disabled=false;wifiUpdateControls();}
+};
+function wifiRenderNetworks(networks){const root=$('wifiNetworks');root.replaceChildren();const list=Array.isArray(networks)?networks:Object.values(networks||{});const clean=list.filter(n=>n&&typeof n.ssid==='string'&&n.ssid).sort((a,b)=>b.rssi-a.rssi);
+  $('wifiScanMsg').textContent=clean.length?`Tìm thấy ${clean.length} mạng`:'Không tìm thấy mạng';
+  for(const n of clean){const b=document.createElement('button');b.type='button';b.className='network';const l=document.createElement('span');const name=document.createElement('b');name.textContent=n.ssid;const sub=document.createElement('small');sub.textContent=n.open?'Mạng mở':'Có mật khẩu';l.append(name,sub);const r=document.createElement('span');r.textContent=`${n.rssi} dBm • K${n.channel}`;b.append(l,r);b.onclick=()=>{$('wifiNewSsid').value=n.ssid;$('wifiNewPass').value='';root.querySelectorAll('button').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');$('wifiNewPass').focus();};root.append(b);}
+}
+async function wifiPoll(){
+  if(wifiRequest&&Date.now()-wifiRequest.start>95000){wifiRequest=null;wifiPendingNotice='done';wifiNotice('Hết thời gian chờ xác nhận. Kiểm tra thiết bị cục bộ.','bad');wifiUpdateControls();}
+  if(wifiPollBusy||!wifiAuth.token||Date.now()>=wifiAuth.expires||(!wifiRequest&&!$('wifiDialog').open))return;
+  wifiPollBusy=true;const base=wifiAuth.base,token=wifiAuth.token;
+  try{
+    const d=await (await wifiFetch('device')).json();if(base!==wifiAuth.base||token!==wifiAuth.token)return;
+    wifiDevice=d;const p=wifiRequest;
+    if(p){
+      if(d&&d.id===p.id&&typeof d.updated==='number'&&Math.abs(Date.now()-d.updated)<25000){
+        const state=d.state;
+        if(state==='scanned'){wifiRenderNetworks(d.networks);wifiNotice('Quét xong. Chọn mạng và nhập mật khẩu.','good');wifiPendingNotice='done';wifiRequest=null;}
+        else if(state==='connected'){wifiNotice('Đã kết nối và lưu Wi-Fi: '+(d.ssid||p.ssid)+' • '+(d.ip||''),'good');wifiPendingNotice='done';wifiRequest=null;}
+        else if(state==='failed'){wifiNotice(d.message||'Thao tác thất bại.','bad');wifiPendingNotice='done';wifiRequest=null;}
+        else wifiNotice(d.message||'Thiết bị đang xử lý...');
+      }else if(Date.now()-p.start>95000){wifiNotice('Chưa nhận kết quả cuối. Kiểm tra Wi-Fi cũ hoặc trang cấu hình cục bộ.','bad');wifiPendingNotice='done';wifiRequest=null;}
+      else if(!wifiOnline)wifiNotice('Đang chuyển Wi-Fi. Thiết bị có thể tạm mất kết nối...');
+    }
+  }catch(e){if(wifiRequest&&Date.now()-wifiRequest.start>95000){wifiRequest=null;wifiPendingNotice='done';wifiNotice('Hết thời gian chờ xác nhận; kiểm tra thiết bị cục bộ.','bad');}else if(!wifiRequest){wifiPendingNotice=e.message;wifiNotice(e.message,'bad');}}
+  finally{wifiPollBusy=false;wifiUpdateControls();}
+}
+async function wifiSend(action,ssid='',password=''){
+  if(wifiSubmitting||wifiRequest)return;wifiPendingNotice='';wifiSubmitting=true;wifiUpdateControls();
+  try{
+    if(!wifiOnline||!wifiLast||wifiLast.auto||wifiLast.state!=='IDLE'||!wifiLast.wifiCloudReady)throw Error('Bàn xoay phải online và đang dừng.');
+    if(!wifiAuth.token||Date.now()>=wifiAuth.expires)throw Error('Hãy đăng nhập Firebase trước.');
+    await wifiCheckPrivate();
+    const id=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12), start=Date.now();
+    const r=await wifiFetch('request',{headers:{'X-Firebase-ETag':'true'}});const existing=await r.json(),etag=r.headers.get('ETag');
+    if(!etag)throw Error('Không đọc được ETag Firebase.');
+    if(existing&&Number(existing.expiresAt)>Date.now())throw Error('Đang có yêu cầu khác chưa xử lý. Hãy đợi hoặc dùng cấu hình cục bộ.');
+    const obj={id,action,expiresAt:start+90000};if(action==='connect'){obj.ssid=ssid;obj.password=password;}
+    await wifiFetch('request',{method:'PUT',headers:{'Content-Type':'application/json','if-match':etag},body:JSON.stringify(obj)});
+    wifiRequest={id,action,ssid,start};$('wifiNewPass').value='';wifiNotice(action==='scan'?'Đã gửi lệnh quét, đang chờ ESP32-S3...':'Đã gửi yêu cầu, đang chờ thiết bị chuyển Wi-Fi...');
+    if(action==='scan'){$('wifiNetworks').replaceChildren();$('wifiScanMsg').textContent='Đang quét...';}
+  }catch(e){wifiPendingNotice='done';wifiNotice(e.message,'bad');}
+  finally{wifiSubmitting=false;wifiUpdateControls();wifiPoll();}
+}
+$('wifiScan').onclick=()=>wifiSend('scan');
+$('wifiCloudForm').onsubmit=e=>{e.preventDefault();const ssid=$('wifiNewSsid').value,pass=$('wifiNewPass').value;if(!ssid||wifiBytes(ssid)>32||wifiBytes(pass)>63||(pass&&wifiBytes(pass)<8)){wifiNotice('SSID tối đa 32 byte, mật khẩu từ 8–63 byte hoặc để trống với mạng mở.','bad');return;}if(window.confirm('Đổi sang Wi-Fi '+ssid+'? Kết nối điều khiển có thể gián đoạn.'))wifiSend('connect',ssid,pass);};
+$('wifiCancel').onclick=async()=>{const p=wifiRequest;if(!p)return;try{const r=await wifiFetch('request',{headers:{'X-Firebase-ETag':'true'}}),j=await r.json(),etag=r.headers.get('ETag');if(j&&j.id===p.id&&etag){await wifiFetch('request',{method:'DELETE',headers:{'if-match':etag}});wifiRequest=null;wifiPendingNotice='done';wifiNotice('Đã hủy yêu cầu chưa nhận.');}else wifiNotice('Thiết bị đã nhận yêu cầu hoặc yêu cầu không còn. Không thể hủy quá trình chuyển Wi-Fi.');}catch(e){wifiNotice(e.message,'bad');}wifiUpdateControls();};
+setInterval(wifiPoll,2000);
+let refreshBusy=false;
+setInterval(async()=>{
+  if(refreshBusy||!wifiAuth.refresh||Date.now()<wifiAuth.expires-30000)return;
+  refreshBusy=true;const base=wifiAuth.base, refresh=wifiAuth.refresh;
+  try{const r=await timed('https://securetoken.googleapis.com/v1/token?key='+encodeURIComponent(wifiAuth.key),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:refresh})},10000);const j=await r.json();if(!r.ok||!j.id_token)throw Error('Phiên đăng nhập hết hạn');if(base!==wifiAuth.base||refresh!==wifiAuth.refresh)return;Object.assign(wifiAuth,{token:j.id_token,refresh:j.refresh_token||refresh,expires:Date.now()+(Number(j.expires_in)||3600)*1000-60000});}catch(e){if(refresh===wifiAuth.refresh){wifiAuth.token='';wifiAuth.refresh='';wifiNotice('Phiên Firebase hết hạn. Đăng nhập lại.','bad');}}finally{refreshBusy=false;wifiUpdateControls();}
+},15000);
+
+fillSettings();
+if (cfg.mode === "firebase" && !cfg.fburl) $("settings").open = true;
+startPolling();
+</script>
+<script>
+(function(){
+  const button=document.getElementById('themeToggle');
+  function update(){
+    const dark=document.documentElement.dataset.theme==='dark';
+    button.title=dark?'Chuyển sang giao diện sáng':'Chuyển sang giao diện tối';
+    button.setAttribute('aria-label',dark?'Chuyển sang giao diện sáng':'Chuyển sang giao diện tối');
+  }
+  button.addEventListener('click',function(){
+    const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';
+    document.documentElement.dataset.theme=theme;
+    try{localStorage.setItem('banxoay_theme',theme);}catch(e){}
+    update();
+  });
+  update();
+})();
+</script>
+<script>
+(function(){
+ const el=id=>document.getElementById(id);
+ for(const [open,close,dialog] of [['openConnection','closeConnection','connectionDialog'],['openAdvanced','closeAdvanced','advancedDialog'],['openLog','closeLog','logDialog']]){
+   el(open).addEventListener('click',()=>el(dialog).showModal());
+   el(close).addEventListener('click',()=>el(dialog).close());
+ }
+ el('bSave').addEventListener('click',()=>el('connectionDialog').close());
+ el('saveAdvanced').addEventListener('click',()=>{
+   cfg.confirm=el('confirm').checked;
+   try{localStorage.setItem(KEY,JSON.stringify(cfg));}catch(e){log('Không lưu được cài đặt trên trình duyệt này.','err');return;}
+   el('advancedDialog').close();toast('Đã lưu tùy chọn xác nhận','ok');
+ });
+})();
+</script>
+</body>
+</html>
